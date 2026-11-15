@@ -470,7 +470,7 @@ ATTR_NONNULL_ALL void block_release(ddhcp_block* block, ddhcp_node_id node_id, s
   time_t now = time(NULL);
 
   block->state = DDHCP_RELEASING;
-  NODE_ID_CP(&block->node_id, &node_id);
+  NODE_ID_CP(&block->node_id, node_id);
   memcpy(&block->owner_address, owner, sizeof(struct in6_addr));
   // Longest a lease of ours can still be valid
   block->timeout = now + find_in_option_store_address_lease_time(&config->options) + DHCP_LEASE_SERVER_DELTA;
