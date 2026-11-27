@@ -1,4 +1,7 @@
+#include <errno.h>
 #include <net/if.h>
+#include <string.h>
+#include <sys/socket.h>
 #include <netlink/msg.h>
 #include <netlink/netlink.h>
 #include <netlink/socket.h>
@@ -38,7 +41,27 @@ static int callback(struct nl_msg *msg, void* vcfg) {
 ATTR_NONNULL_ALL int netlink_in(epoll_data_t data,ddhcp_config* config) {
   UNUSED(config);
   ddhcp_epoll_data* ptr = (ddhcp_epoll_data*) data.ptr;
-  return nl_recvmsgs_default((struct nl_sock*) ptr->data);
+  // The socket is edge triggered: read until it is empty. One read per
+  // event left messages behind until the receive buffer overflowed.
+  for (int i = 0; i < 1000; i++) {
+    char c;
+    ssize_t len = recv(ptr->fd, &c, sizeof(c), MSG_PEEK | MSG_DONTWAIT);
+    if (len < 0) {
+      if (errno == EINTR) {
+        continue;
+      }
+      if (errno == ENOBUFS) {
+        WARNING("netlink_in(...): receive buffer overflowed, link events lost\n");
+        continue;
+      }
+      if (errno != EAGAIN) {
+        WARNING("netlink_in(...): recv: %s\n", strerror(errno));
+      }
+      break;
+    }
+    nl_recvmsgs_default((struct nl_sock*) ptr->data);
+  }
+  return 0;
 }
 
 ATTR_NONNULL_ALL int netlink_init(epoll_data_t data,ddhcp_config* config) {

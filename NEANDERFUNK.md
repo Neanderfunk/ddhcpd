@@ -27,6 +27,7 @@ Gluon-community-packages baut).
 | Kein NAK für Adressen anderer DHCP-Server (`-F`) | `-F NETZ/CIDR`, bis zu achtmal: liegt die Adresse eines REQUEST nicht in `-N`, aber in einem dieser Netze (bei uns der Kea-Bereich der Gateways), antwortet ddhcpd nicht. Bisher kam immer ein NAK, schneller als das ACK von Kea, und dhclient/dhcpcd ließen ihre Kea-Adresse fallen. Andere fremde Adressen bekommen weiter ein NAK. Zähler `dhcp_request_ignored` in `-m` |
 | REQUEST mit fremder Server-ID nicht beantworten | RFC 2131 4.3.2: ein REQUEST mit der Server-ID eines anderen Servers nimmt dessen OFFER an; bisher NAK, jetzt keine Antwort (gezählt in `dhcp_request_ignored`) |
 | Option 55 nur im Debug-Log | die Liste der angefragten Optionen ging je Paket ungefiltert nach stderr („1 3 6 ]“, unter procd als daemon.err); jetzt eine DEBUG-Zeile |
+| Weiterlaufen bei Socket-Fehler | ein EPOLLERR auf irgendeinem Socket beendete ddhcpd („Error in epoll“), procd startete ihn neu, Blöcke und Leases waren weg, neue Lernphase. Auslöser im Feld: Netlink-Puffer läuft über (ENOBUFS), wenn netifd viele Interfaces umbaut (wifi reload, LAN-Port). Jetzt eine WARNING mit dem Socket, der Fehler wird per `SO_ERROR` gelesen und gelöscht, der Socket weiter gelesen; eine Steuerverbindung wird geschlossen. Netlink wird bis zum Leerlauf gelesen statt einmal je Ereignis |
 
 Ohne `-l` verhält sich der Zweig beim Start wie das Original. DISCOVER und
 REQUEST verhalten sich bewusst anders (siehe Tabelle).

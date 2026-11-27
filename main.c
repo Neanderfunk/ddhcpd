@@ -634,9 +634,26 @@ int main(int argc, char** argv) {
 
     for (int i = 0; i < n; i++) {
       ddhcp_epoll_data* data = (ddhcp_epoll_data*) events[i].data.ptr;
-      if ((events[i].events & EPOLLERR)) {
-        ERROR("Error in epoll: %i \n", errno);
-        exit(1);
+      if (events[i].events & EPOLLERR) {
+        // A pending socket error, e.g. ENOBUFS on the netlink socket when
+        // netifd reconfigures many interfaces at once. Reading SO_ERROR
+        // clears it; the daemon keeps running and keeps its blocks.
+        int err = 0;
+        socklen_t err_len = sizeof(err);
+        if (getsockopt(data->fd, SOL_SOCKET, SO_ERROR, &err, &err_len) < 0) {
+          err = errno;
+        }
+        WARNING("Socket error on fd %i (%s): %s, continuing\n", data->fd,
+                data->interface_name ? data->interface_name : "netlink", strerror(err));
+        if (data->setup == NULL) {
+          // A control connection: drop it.
+          ddhcpd_epoll_event_t fct = data->epollhup;
+          need_house_keeping |= fct(events[i].data,&config);
+          continue;
+        }
+        // Edge triggered: read what is queued, or no further event comes.
+        ddhcpd_epoll_event_t fct = data->epollin;
+        need_house_keeping |= fct(events[i].data,&config);
       } else if (events[i].events & EPOLLIN) {
         ddhcpd_epoll_event_t fct = data->epollin;
         need_house_keeping |= fct(events[i].data,&config);
